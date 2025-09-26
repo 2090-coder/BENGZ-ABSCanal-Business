@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Monnaie BENGZ — Prototype Mobile</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--success:#10b981}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#031026 0%,#071226 100%);color:#e6eef6}
+    .app{max-width:420px;margin:18px auto;border-radius:18px;overflow:hidden;box-shadow:0 20px 50px rgba(2,6,23,.6)}
+    header{background:linear-gradient(90deg,var(--card),#071427);padding:14px 16px;display:flex;align-items:center;gap:12px}
+    .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#3b82f6);display:flex;align-items:center;justify-content:center;font-weight:700}
+    header h1{font-size:15px;margin:0}
+    .screen{padding:16px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);min-height:420px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:12px;padding:12px;margin-bottom:12px}
+    .muted{color:var(--muted);font-size:13px}
+    label{display:block;font-size:13px;margin-bottom:6px}
+    input[type=text],input[type=password],input[type=number]{width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;background:var(--accent);color:#042027;font-weight:700;border:none;cursor:pointer}
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--accent)}
+    .row{display:flex;gap:8px}
+    .balance{font-size:22px;font-weight:700}
+    .small{font-size:12px}
+    .list{display:flex;flex-direction:column;gap:8px}
+    .list .item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+    nav{display:flex;gap:4px;padding:10px;background:linear-gradient(180deg,#061428,#041021)}
+    nav button{flex:1;padding:10px;border-radius:8px;border:none;background:transparent;color:var(--muted)}
+    nav button.active{color:var(--accent);font-weight:700}
+    .hint{font-size:12px;color:var(--muted);margin-top:8px}
+    @media (max-width:420px){.app{margin:6px}}
+    .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#071427;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,255,255,0.04)}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="logo">BZ</div>
+      <div>
+        <h1>Monnaie BENGZ — Prototype</h1>
+        <div class="muted">Simulation locale (pas d’intégration Airtel réelle)</div>
+      </div>
+    </header>
+
+    <div class="screen" id="screen"></div>
+
+    <nav id="nav">
+      <button data-screen="home" class="active">Accueil</button>
+      <button data-screen="send">Envoyer</button>
+      <button data-screen="history">Historique</button>
+      <button data-screen="wallet">Montant</button>
+      <button data-screen="login">Connexion</button>
+    </nav>
+  </div>
+
+  <script>
+    const USERS = [
+      {id:'u1',name:'SALOMON BENGZ',phone:'+243 902 813 183',pin:'1265'},
+      {id:'u2',name:'ABSCanal AMISSI',phone:'+243 972 345 1732',pin:'1234'},
+    ];
+    const DEFAULT = {currentUserId:null,balances:{u1:5000,u2:2000},history:[]};
+    const state = JSON.parse(localStorage.getItem('bengz_state')||'null')||DEFAULT;
+    function save(){localStorage.setItem('bengz_state',JSON.stringify(state));}
+    function $(s){return document.querySelector(s);}
+    function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2500);}
+
+    const nav=$("#nav");
+    nav.addEventListener("click",e=>{
+      const b=e.target.closest("button");if(!b)return;
+      [...nav.querySelectorAll("button")].forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");open(b.dataset.screen);
+    });
+
+    function open(name){
+      const sc=$("#screen");
+      if(name==="home")return home(sc);
+      if(name==="login")return login(sc);
+      if(name==="send")return send(sc);
+      if(name==="history")return history(sc);
+      if(name==="wallet")return wallet(sc);
+    }
+
+    function home(el){
+      el.innerHTML="";
+      const c=document.createElement("div");
+      if(!state.currentUserId){
+        c.innerHTML=`<div class="card"><h3>Bienvenue</h3>
+          <p class="muted">Connecte-toi pour voir le solde et envoyer de l’argent.</p>
+          <div class="row"><button class="btn" onclick="open('login')">Connexion</button>
+          <button class="btn secondary" onclick="open('wallet')">Voir Montant</button></div></div>`;
+      }else{
+        const u=USERS.find(x=>x.id===state.currentUserId);
+        c.innerHTML=`<div class="card">
+          <div style="display:flex;justify-content:space-between">
+            <div><div class="muted">Compte</div><div style="font-weight:800">${u.name}</div>
+            <div class="muted small">${u.phone}</div></div>
+            <div style="text-align:right"><div class="muted small">Solde</div>
+            <div class="balance">${money(state.balances[u.id])} FC</div></div>
+          </div></div>
+          <div class="card"><h3>Actions rapides</h3>
+          <div class="row"><button class="btn" onclick="open('send')">Envoyer</button>
+          <button class="btn secondary" onclick="open('history')">Historique</button></div></div>`;
+      }
+      el.appendChild(c);
+    }
+
+function login(el){
+  el.innerHTML=`<div class="card"><h3>Connexion</h3>
+    <p class="muted">Choisis ton nom et saisis le PIN SIM (prototype)</p>
+    <label>Utilisateur</label>
+    <select id="loginUser">${USERS.map(u=>`<option value="${u.id}">${u.name}</option>`).join('')}</select>
+    <label>PIN SIM</label>
+    <input id="loginPin" type="password" placeholder="1200" maxlength="6"/>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="doLogin">Se connecter</button>
+      <button class="btn secondary" onclick="logout()">Déconnecter</button>
+    </div>
+    <div class="hint">Test : SALOMON PIN=1234 · ABSCanal PIN=4321</div></div>`;
+
+  // Attendre que le HTML soit injecté
+  const btn = document.getElementById("doLogin");
+  btn.addEventListener("click", ()=>{
+    const uid = document.getElementById("loginUser").value;
+    const pin = document.getElementById("loginPin").value;
+    const u = USERS.find(x => x.id === uid);
+    if(!u) return toast("Utilisateur invalide");
+    if(pin !== u.pin) return toast("PIN incorrect");
+
+    // ✅ Connexion directe, plus de SMS/code final
+    state.currentUserId = uid;
+    save();
+    toast("Connexion réussie");
+    openScreen('home'); // Utilise openScreen() pour éviter conflit avec window.open
+  });
+}
+
+    function send(el){
+      if(!state.currentUserId){el.innerHTML=`<div class="card"><h3>Non connecté</h3><p class="muted">Connecte-toi d’abord.</p></div>`;return;}
+      el.innerHTML=`<div class="card"><h3>Envoyer de l’argent</h3>
+        <label>Receveur (téléphone)</label><input id="toPhone" type="text" placeholder="+243 902 813 183"/>
+        <label>Montant (FC)</label><input id="amount" type="number" min="1" placeholder="1000"/>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="btnSend">Demander confirmation</button>
+          <button class="btn secondary" onclick="open('wallet')">Annuler</button></div>
+        <div class="hint">Simulation : double vérification avec PIN et code SMS.</div></div>`;
+      $("#btnSend").addEventListener("click",()=>{
+        const to=$("#toPhone").value.trim();
+        const amt=Number($("#amount").value);
+        if(!to||!amt)return toast("Champs incomplets");
+        const user=USERS.find(u=>u.id===state.currentUserId);
+        const p1=prompt("PIN SIM (1ère fois)");if(p1!==user.pin)return toast("PIN invalide");
+        const p2=prompt("PIN SIM (2ème fois)");if(p2!==user.pin)return toast("PIN invalide");
+        const sms=(""+Math.floor(1000+Math.random()*9000));console.log("SMS confirm:",sms);
+        const code=prompt("Code SMS (affiché en console) :");if(code!==sms)return toast("Code SMS invalide");
+        const final=prompt("Code final pour exécuter :");if(!final)return toast("Annulé");
+        if(state.balances[user.id]<amt)return toast("Solde insuffisant");
+        state.balances[user.id]-=amt;
+        const recv=USERS.find(u=>u.phone.replace(/\\s+/g,'')===to.replace(/\\s+/g,''));
+        if(recv)state.balances[recv.id]=(state.balances[recv.id]||0)+amt;
+        state.history.push({id:'t'+Date.now(),from:user.id,to:recv?recv.id:to,amount:amt,type:'Débit',date:new Date().toISOString()});
+        save();toast("Transaction exécutée (simulation)");open('home');
+      });
+    }
+
+    function history(el){
+      const list=state.history.filter(h=>h.from===state.currentUserId||h.to===state.currentUserId).slice().reverse();
+      el.innerHTML=`<div class="card"><h3>Historique</h3>${
+        list.length?'<div class="list">'+list.map(h=>`<div class="item"><div><strong>${h.type}</strong></div><div>${money(h.amount)} FC</div></div>`).join(''):'<div class="muted">Aucune transaction</div>'}</div>`;
+    }
+
+    function wallet(el){
+      el.innerHTML=`<div class="card"><h3>Montants — Soldes</h3><div class="list">${
+        USERS.map(u=>`<div class="item"><div><strong>${u.name}</strong><div class="muted small">${u.phone}</div></div><div>${money(state.balances[u.id])} FC</div></div>`).join('')}</div></div>`;
+    }
+
+    function logout(){state.currentUserId=null;save();toast("Déconnecté");open('home');}
+    function money(n){return Number(n).toLocaleString('fr-FR');}
+    open('home');
+    window.open=open;window.logout=logout;
+  </script>
+</body>
+</html>
